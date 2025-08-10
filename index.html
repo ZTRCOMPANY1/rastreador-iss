@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="pt-BR" >
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rastreador ISS com Rastro Persistente</title>
+  
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  />
+  
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0; padding: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      display: flex;
+      flex-direction: column;
+      background: #1b1b2f;
+      color: #eee;
+    }
+    h1 {
+      text-align: center;
+      margin: 15px 0;
+      font-weight: 700;
+      font-size: 1.8rem;
+      text-shadow: 0 0 6px #00ffff;
+    }
+    #map {
+      flex-grow: 1;
+      height: 75vh;
+      box-shadow: 0 0 15px #00ffffaa;
+      margin: 0 10px 10px 10px;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    #info {
+      max-width: 800px;
+      margin: 0 auto 20px auto;
+      padding: 12px 15px;
+      background: #16213e;
+      border-radius: 8px;
+      box-shadow: 0 0 10px #00ffff88;
+      font-size: 1.1rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-around;
+      gap: 15px;
+    }
+    #info div {
+      flex: 1 1 150px;
+      min-width: 150px;
+      background: #0f3460;
+      padding: 10px;
+      border-radius: 6px;
+      text-align: center;
+      box-shadow: inset 0 0 5px #00ffff55;
+    }
+    #info div span {
+      font-weight: 700;
+      display: block;
+      margin-bottom: 6px;
+      font-size: 1.2rem;
+      color: #00ffff;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Rastreador da Estação Espacial Internacional (ISS)</h1>
+  <div id="map"></div>
+  <div id="info">
+    <div><span>Latitude</span><div id="lat">--</div></div>
+    <div><span>Longitude</span><div id="lon">--</div></div>
+    <div><span>Altitude (km)</span><div id="altitude">--</div></div>
+    <div><span>Velocidade (km/h)</span><div id="velocity">--</div></div>
+    <div><span>Visibilidade</span><div id="visibility">--</div></div>
+    <div><span>Última Atualização</span><div id="timestamp">--</div></div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const STORAGE_KEY = 'iss-trail-points';
+
+    const map = L.map('map').setView([0, 0], 2);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution:
+        'Map data © <a href="https://openstreetmap.org">OpenStreetMap</a> contributors',
+      maxZoom: 5,
+    }).addTo(map);
+
+    const issIcon = L.icon({
+      iconUrl: 'https://upload.wikimedia.org/wikipedia/commons/d/d0/International_Space_Station.svg',
+      iconSize: [50, 32],
+      iconAnchor: [25, 16],
+    });
+
+    const marker = L.marker([0, 0], { icon: issIcon }).addTo(map);
+
+    let trailPoints = [];
+
+    // Tenta carregar pontos salvos no localStorage
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      try {
+        trailPoints = JSON.parse(saved);
+      } catch (e) {
+        console.warn('Erro ao ler localStorage, resetando rota');
+        trailPoints = [];
+      }
+    }
+
+    // Cria a polyline do rastro usando os pontos carregados
+    const trail = L.polyline(trailPoints, { color: '#00ffff', weight: 3, opacity: 0.7 }).addTo(map);
+
+    // Elementos info
+    const latEl = document.getElementById('lat');
+    const lonEl = document.getElementById('lon');
+    const altEl = document.getElementById('altitude');
+    const velEl = document.getElementById('velocity');
+    const visEl = document.getElementById('visibility');
+    const timeEl = document.getElementById('timestamp');
+
+    async function atualizarPosicaoISS() {
+      try {
+        const res = await fetch('https://api.wheretheiss.at/v1/satellites/25544');
+        if (!res.ok) throw new Error('Erro ao buscar dados ISS');
+
+        const data = await res.json();
+
+        const lat = data.latitude;
+        const lon = data.longitude;
+        const altitude = data.altitude.toFixed(2);
+        const velocity = data.velocity.toFixed(2);
+        const visibility = data.visibility;
+        const timestamp = new Date(data.timestamp * 1000).toLocaleString();
+
+        marker.setLatLng([lat, lon]);
+        map.panTo([lat, lon]);
+
+        latEl.textContent = lat.toFixed(4);
+        lonEl.textContent = lon.toFixed(4);
+        altEl.textContent = altitude;
+        velEl.textContent = velocity;
+        visEl.textContent = visibility.charAt(0).toUpperCase() + visibility.slice(1);
+        timeEl.textContent = timestamp;
+
+        // Atualiza rastro e salva no localStorage
+        trailPoints.push([lat, lon]);
+        if (trailPoints.length > 100) trailPoints.shift(); // limita 100 pontos
+
+        trail.setLatLngs(trailPoints);
+
+        // Salva array atualizado
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(trailPoints));
+
+      } catch (err) {
+        console.error('Erro ao buscar dados da ISS:', err);
+      }
+    }
+
+    atualizarPosicaoISS();
+    setInterval(atualizarPosicaoISS, 1000);
+  </script>
+</body>
+</html>
